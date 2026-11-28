@@ -194,6 +194,10 @@ def _members(cls: type) -> list[str]:
 
 def _signature_block(name: str, obj: Any, module: str) -> list[str]:  # noqa: PLR0911
     kind = _kind(obj)
+    if name == "__version__":
+        # The value changes at every release, which is not an API change. Printing it would leave
+        # this file out of date in every release pull request.
+        return [f"{name}: {type(obj).__name__}"]
     if module == "keelgate.telemetry.attributes":
         return [f"{name} = {stable_repr(obj)}"]
     if kind == "module":

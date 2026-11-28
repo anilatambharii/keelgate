@@ -8,7 +8,7 @@ Conventional Commits land on main
         |
         v
 release-please keeps a "chore(main): release X.Y.Z" PR up to date
-        |   (changes pyproject.toml + uv.lock, writes CHANGELOG.md)
+        |   (changes pyproject.toml + both uv.lock files, writes CHANGELOG.md)
         v
 a human merges that PR  ---->  tag vX.Y.Z + GitHub release
         |
@@ -44,10 +44,12 @@ If a release PR proposes a version that looks wrong, the commit messages are wro
 3. **Optional, for a dry run:** on test.pypi.org add the same trusted publisher with environment
    `testpypi`. Then run the *Publish* workflow by hand (Actions, Publish, Run workflow): it uploads
    the current version to TestPyPI only.
-4. **Release token (recommended).** GitHub does not start other workflows for a tag pushed with the
-   default `GITHUB_TOKEN`. Create a fine-grained personal access token with **contents** and
+4. **Release token (recommended).** GitHub does not start other workflows for a tag pushed, or a
+   pull request opened, with the default `GITHUB_TOKEN`. So without a token of your own the
+   **release PR runs no checks**. Create a fine-grained personal access token with **contents** and
    **pull requests** write on this repository and store it as the secret `RELEASE_PLEASE_TOKEN`; <!-- pragma: allowlist secret -->
-   then the tag release-please creates triggers `publish.yml` by itself. Without it the release
+   then the release PR is checked, and the tag release-please creates triggers `publish.yml` by
+   itself. Without it the release
    still works, but after merging the release PR you re-push the tag once by hand:
 
    ```bash
@@ -60,7 +62,8 @@ If a release PR proposes a version that looks wrong, the commit messages are wro
 ## Releasing
 
 1. Make sure `main` is green.
-2. Review and merge the open **release PR**. It shows the changelog that will be published. If its
+2. Review and merge the open **release PR**. It shows the changelog that will be published. If it
+   lists no checks, close and reopen it to start them, and wait for them to pass. If its
    `uv lock --check` job fails, run `uv lock` on the release branch and push.
 3. Approve the `pypi` environment when the *Publish* workflow asks.
 4. The workflow's last job installs the new version from PyPI in a clean environment and runs

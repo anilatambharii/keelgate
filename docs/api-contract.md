@@ -1314,7 +1314,7 @@ Keelgate — a safety-first agent harness for AI agents that touch money.
 <details><summary>Signatures</summary>
 
 ```text
-__version__ = '0.3.0'
+__version__: str
 ```
 
 </details>
