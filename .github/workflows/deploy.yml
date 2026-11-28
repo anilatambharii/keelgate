@@ -197,7 +197,7 @@ jobs:
               echo '```text'
               ./grype "$image" --quiet --output table
               echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
+            } | tee -a "$GITHUB_STEP_SUMMARY"
             echo "== $name: high and critical findings that have a fix fail this step"
             ./grype "$image" --only-fixed --fail-on high --output table || failed=1
           done
