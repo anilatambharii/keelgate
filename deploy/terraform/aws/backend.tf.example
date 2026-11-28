@@ -1,0 +1,11 @@
+# Copy to backend.tf and fill in before the first apply. State describes the whole deployment, so
+# keep it in a private, versioned, encrypted bucket. Without this file, state is a local file.
+terraform {
+  backend "s3" {
+    bucket       = "YOUR-TERRAFORM-STATE-BUCKET"
+    key          = "keelgate-cloud/staging.tfstate"
+    region       = "us-east-1"
+    encrypt      = true
+    use_lockfile = true
+  }
+}
