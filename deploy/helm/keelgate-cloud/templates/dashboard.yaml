@@ -1,0 +1,52 @@
+{{- $ctx := dict "root" . "component" "dashboard" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kg.fullname" . }}-dashboard
+  labels: {{- include "kg.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ .Values.dashboard.replicas }}
+  selector:
+    matchLabels: {{- include "kg.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "kg.labels" $ctx | nindent 8 }}
+    spec:
+      {{- include "kg.podDefaults" (dict "root" . "uid" 1000) | nindent 6 }}
+      containers:
+        - name: dashboard
+          image: {{ include "kg.image" (dict "name" "dashboard" "image" .Values.images.dashboard) | quote }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          {{- include "kg.containerSecurity" . | nindent 10 }}
+          ports:
+            - {name: http, containerPort: 3000}
+          env:
+            - name: CONTROL_PLANE_URL
+              value: "http://{{ include "kg.fullname" . }}-control-plane:8000"
+            - name: NEXT_PUBLIC_CONTROL_PLANE_PUBLIC_URL
+              value: {{ required "config.publicUrl is required" .Values.config.publicUrl | quote }}
+          readinessProbe:
+            httpGet: {path: /login, port: http}
+          livenessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 20
+          resources: {{- toYaml .Values.dashboard.resources | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: next-cache, mountPath: /app/.next/cache}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+        - name: next-cache
+          emptyDir: {sizeLimit: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "kg.fullname" . }}-dashboard
+  labels: {{- include "kg.labels" $ctx | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector: {{- include "kg.selector" $ctx | nindent 4 }}
+  ports:
+    - {name: http, port: 3000, targetPort: http}

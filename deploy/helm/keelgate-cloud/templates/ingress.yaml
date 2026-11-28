@@ -1,0 +1,46 @@
+{{- if .Values.ingress.enabled }}
+{{- range $key, $value := .Values.ingress.annotations }}
+{{- if and (eq (toString $value) "internet-facing") (not $.Values.ingress.allowPublic) }}
+{{- fail (printf "%s: internet-facing is refused while the ADR-0006 gaps are open (ingress.allowPublic overrides)" $key) }}
+{{- end }}
+{{- end }}
+{{- $host := required "ingress.dashboardHost is required" .Values.ingress.dashboardHost }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "kg.fullname" . }}
+  labels: {{- include "kg.labels" (dict "root" . "component" "ingress") | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tlsSecretName }}
+  tls:
+    - secretName: {{ . }}
+      hosts:
+        - {{ $host | quote }}
+        {{- with $.Values.ingress.apiHost }}
+        - {{ . | quote }}
+        {{- end }}
+  {{- end }}
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: "{{ include "kg.fullname" . }}-dashboard", port: {name: http}}
+    {{- with .Values.ingress.apiHost }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: {name: "{{ include "kg.fullname" $ }}-control-plane", port: {name: http}}
+    {{- end }}
+{{- end }}

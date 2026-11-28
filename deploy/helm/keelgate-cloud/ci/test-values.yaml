@@ -1,0 +1,9 @@
+# Placeholder values for linting and rendering in CI. Nothing here is real.
+images:
+  controlPlane: {repository: registry.invalid/control-plane, tag: "0.0.0-ci"}
+  dashboard: {repository: registry.invalid/dashboard, tag: "0.0.0-ci"}
+config:
+  publicUrl: https://cp.keelgate.invalid
+  dashboardUrl: https://app.keelgate.invalid
+networkPolicy:
+  databaseCidrs: ["10.0.32.0/20"]

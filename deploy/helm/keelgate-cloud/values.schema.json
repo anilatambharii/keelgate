@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "global": {"type": "object"},
+    "images": {"type": "object"},
+    "imagePullSecrets": {"type": "array"},
+    "secrets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "app": {"type": "string", "minLength": 1},
+        "migrate": {"type": "string", "minLength": 1}
+      }
+    },
+    "database": {"type": "object"},
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "publicUrl": {"type": "string"},
+        "dashboardUrl": {"type": "string"},
+        "sessionTtlHours": {"type": "integer", "minimum": 1},
+        "signupPerMinute": {"type": "integer", "minimum": 1},
+        "loginPerMinute": {"type": "integer", "minimum": 1},
+        "forwardedAllowIps": {"type": "string", "pattern": "^[^*]*$"}
+      }
+    },
+    "stripe": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"enabled": {"type": "boolean"}}
+    },
+    "controlPlane": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"resources": {"type": "object"}, "tmpSizeLimit": {"type": "string"}}
+    },
+    "dashboard": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "replicas": {"type": "integer", "minimum": 1},
+        "resources": {"type": "object"}
+      }
+    },
+    "migrations": {"type": "object"},
+    "jobs": {"type": "object"},
+    "ingress": {"type": "object"},
+    "networkPolicy": {"type": "object"}
+  }
+}
