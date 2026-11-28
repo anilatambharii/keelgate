@@ -1,0 +1,171 @@
+name: Deploy checks
+
+# Checks the deployment files. Nothing here publishes an image, has cloud credentials, or changes
+# any real infrastructure.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: chart and terraform (no cloud credentials)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7  # v10.2.0
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd  # v3.1.2
+        with:
+          terraform_version: "1.13.4"
+          terraform_wrapper: false
+
+      - run: uv sync --frozen
+
+      - name: Helm lint
+        run: helm lint --strict deploy/helm/keelgate-cloud -f deploy/helm/keelgate-cloud/ci/test-values.yaml
+
+      - name: Validate the rendered manifests against the Kubernetes schemas
+        env:
+          KUBECONFORM_SHA256: c31518ddd122663b3f3aa874cfe8178cb0988de944f29c74a0b9260920d115d3  # pragma: allowlist secret
+        run: |
+          curl -fsSLo kubeconform.tar.gz \
+            https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz
+          echo "$KUBECONFORM_SHA256  kubeconform.tar.gz" | sha256sum -c -
+          tar -xzf kubeconform.tar.gz kubeconform
+          helm template kg deploy/helm/keelgate-cloud \
+            -f deploy/helm/keelgate-cloud/ci/test-values.yaml \
+            --set stripe.enabled=true --set ingress.enabled=true \
+            --set ingress.dashboardHost=app.keelgate.invalid \
+            --set ingress.apiHost=cp.keelgate.invalid \
+            | ./kubeconform -strict -summary -kubernetes-version 1.31.0
+
+      - name: Deployment guardrail tests
+        env:
+          KEELGATE_REQUIRE_HELM: "1"
+        run: uv run pytest tests/test_deploy.py --no-cov -q -p no:cacheprovider
+
+      # init -backend=false reads no state; the tests use a mocked provider. There is deliberately
+      # no plan or apply against an account, and this job has no credentials to do either.
+      - name: Terraform format, validate and mocked tests
+        working-directory: deploy/terraform/aws
+        run: |
+          terraform fmt -check -recursive -diff
+          terraform init -backend=false -input=false -lockfile=readonly
+          terraform validate
+          terraform test
+
+  images:
+    name: images (compose and kind end to end)
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_FILE: deploy/docker/compose.cloud.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+      - name: Generate throwaway secrets
+        run: |
+          for name in POSTGRES_ADMIN_PASSWORD KG_OWNER_PASSWORD KG_APP_PASSWORD KEELGATE_CP_SECRET_KEY; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Build and start the images
+        run: docker compose up -d --build --wait control-plane dashboard
+
+      - name: Sign up through the dashboard
+        env:
+          EXPECT_PUBLIC_URL: http://cp.keelgate.invalid
+        run: bash deploy/docker/cloud/smoke.sh http://localhost:3000
+
+      - name: The role bootstrap can be run again
+        run: docker compose run --rm bootstrap
+
+      - name: Containers do not run as root
+        run: |
+          for service in control-plane dashboard; do
+            uid="$(docker compose exec -T "$service" id -u)"
+            [[ "$uid" != "0" ]] || { echo "$service runs as root"; exit 1; }
+          done
+
+      - name: Compose logs
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Stop compose
+        if: always()
+        run: docker compose down -v
+
+      # The same images, installed with the chart. kind and kubectl ship with the runner.
+      - name: Create a kind cluster and load the images
+        run: |
+          kind create cluster --name keelgate --wait 120s
+          docker tag keelgate-cloud/control-plane:dev keelgate-cloud/control-plane:ci
+          docker tag keelgate-cloud/dashboard:dev keelgate-cloud/dashboard:ci
+          kind load docker-image --name keelgate keelgate-cloud/control-plane:ci keelgate-cloud/dashboard:ci
+
+      - name: Start Postgres in the cluster and create the roles
+        run: |
+          kubectl create secret generic pg-admin --from-literal=password="$POSTGRES_ADMIN_PASSWORD"
+          kubectl run postgres --image=postgres:16-alpine --port=5432 \
+            --overrides='{"spec":{"containers":[{"name":"postgres","image":"postgres:16-alpine","env":[{"name":"POSTGRES_PASSWORD","valueFrom":{"secretKeyRef":{"name":"pg-admin","key":"password"}}}],"readinessProbe":{"exec":{"command":["pg_isready","-h","127.0.0.1","-U","postgres"]},"periodSeconds":2}}]}}'
+          kubectl expose pod postgres --port=5432
+          kubectl wait --for=condition=Ready pod/postgres --timeout=180s
+          kubectl exec -i postgres -- env PGPASSWORD="$POSTGRES_ADMIN_PASSWORD" \
+            KG_OWNER_PASSWORD="$KG_OWNER_PASSWORD" KG_APP_PASSWORD="$KG_APP_PASSWORD" \
+            psql -h 127.0.0.1 -U postgres < deploy/docker/cloud/bootstrap-roles.sql
+
+      - name: Create the chart's secrets
+        run: |
+          kubectl create secret generic keelgate-cloud-app \
+            --from-literal=database-url="postgresql://kg_app:$KG_APP_PASSWORD@postgres:5432/keelgate_cloud" \
+            --from-literal=secret-key="$KEELGATE_CP_SECRET_KEY"
+          kubectl create secret generic keelgate-cloud-migrate \
+            --from-literal=owner-database-url="postgresql://kg_owner:$KG_OWNER_PASSWORD@postgres:5432/keelgate_cloud"
+
+      - name: Install the chart
+        run: |
+          helm install kg deploy/helm/keelgate-cloud --wait --timeout 5m \
+            -f deploy/helm/keelgate-cloud/ci/test-values.yaml \
+            --set images.controlPlane.repository=keelgate-cloud/control-plane \
+            --set images.controlPlane.tag=ci \
+            --set images.dashboard.repository=keelgate-cloud/dashboard \
+            --set images.dashboard.tag=ci \
+            --set config.dashboardUrl=http://localhost:3000 \
+            --set "networkPolicy.databaseCidrs={10.244.0.0/16}"
+
+      - name: Sign up through the installed dashboard
+        run: |
+          kubectl port-forward svc/kg-dashboard 3000:3000 >/dev/null &
+          for _ in $(seq 1 30); do
+            curl -fsS -o /dev/null http://localhost:3000/login && break
+            sleep 1
+          done
+          bash deploy/docker/cloud/smoke.sh http://localhost:3000
+
+      - name: The scheduled retention job runs
+        run: |
+          kubectl create job --from=cronjob/kg-retention retention-now
+          kubectl wait --for=condition=complete job/retention-now --timeout=180s
+
+      - name: Cluster state and logs
+        if: failure()
+        run: |
+          kubectl get pods,jobs,networkpolicy -o wide
+          kubectl describe pods
+          for pod in $(kubectl get pods -o name); do echo "== $pod"; kubectl logs "$pod" --tail=100 || true; done
