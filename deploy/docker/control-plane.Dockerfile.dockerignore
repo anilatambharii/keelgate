@@ -1,0 +1,18 @@
+# Allowlist: nothing enters the build context unless named here, so a local .env, key or virtualenv
+# cannot end up in a layer.
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!src
+!policies
+!ee/LICENSE
+!ee/control_plane/pyproject.toml
+!ee/control_plane/uv.lock
+!ee/control_plane/src
+**/__pycache__
+**/*.py[cod]
+**/.env
+**/.env.*
+**/*.pem
+**/*.key

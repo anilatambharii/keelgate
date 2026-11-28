@@ -1,0 +1,96 @@
+# Runs the built Keelgate Cloud images on one machine, to check them end to end. Not a production
+# topology: no TLS, and every port is bound to localhost.
+#
+# Every secret must be supplied; there are no defaults. See deploy/README.md.
+#   docker compose -f deploy/docker/compose.cloud.yml up -d --build --wait
+
+name: keelgate-cloud-local
+
+x-control-plane: &control-plane
+  image: keelgate-cloud/control-plane:dev
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD}
+    volumes:
+      - cloud-postgres:/var/lib/postgresql/data
+    healthcheck:
+      # -h forces TCP: the temporary server used during first initialisation listens on no port.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  bootstrap:
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment:
+      PGPASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD}
+      KG_OWNER_PASSWORD: ${KG_OWNER_PASSWORD:?set KG_OWNER_PASSWORD}
+      KG_APP_PASSWORD: ${KG_APP_PASSWORD:?set KG_APP_PASSWORD}
+    volumes:
+      - ./cloud:/bootstrap:ro
+    command: ["psql", "-h", "postgres", "-U", "postgres", "-f", "/bootstrap/bootstrap-roles.sql"]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  migrate:
+    <<: *control-plane
+    command: ["migrate"]
+    environment:
+      KEELGATE_CP_OWNER_DATABASE_URL: postgresql://kg_owner:${KG_OWNER_PASSWORD:?}@postgres:5432/keelgate_cloud  # pragma: allowlist secret
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+
+  control-plane:
+    <<: *control-plane
+    # The one place the image is built; `migrate` runs the same image.
+    build:
+      context: ../..
+      dockerfile: deploy/docker/control-plane.Dockerfile
+    environment:
+      KEELGATE_CP_DATABASE_URL: postgresql://kg_app:${KG_APP_PASSWORD:?}@postgres:5432/keelgate_cloud  # pragma: allowlist secret
+      KEELGATE_CP_SECRET_KEY: ${KEELGATE_CP_SECRET_KEY:?set KEELGATE_CP_SECRET_KEY}
+      KEELGATE_CP_PUBLIC_URL: http://localhost:8000
+      KEELGATE_CP_DASHBOARD_URL: http://localhost:3000
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
+  dashboard:
+    image: keelgate-cloud/dashboard:dev
+    build:
+      context: ../../ee/dashboard
+      dockerfile: ../../deploy/docker/dashboard.Dockerfile
+    read_only: true
+    tmpfs: [/tmp, "/app/.next/cache:uid=1000,gid=1000"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      CONTROL_PLANE_URL: http://control-plane:8000
+      NEXT_PUBLIC_CONTROL_PLANE_PUBLIC_URL: http://cp.keelgate.invalid
+      # Plain http on localhost only; any other deployment keeps the Secure cookie.
+      COOKIE_SECURE: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+    depends_on:
+      control-plane: {condition: service_healthy}
+
+volumes:
+  cloud-postgres:
