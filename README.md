@@ -79,6 +79,10 @@ pip install keelgate
 keelgate quickstart            # 20 seconds: a gate that allows, denies and asks a human
 ```
 
+**Slim Linux images** such as `python:3.12-slim` leave out a system library the policy engine
+needs. If the import fails mentioning `libatomic`, install it first, for example in a Dockerfile:
+`RUN apt-get update && apt-get install -y --no-install-recommends libatomic1`
+
 New here? Start with the [10-minute tutorial](https://anilatambharii.github.io/keelgate/tutorial/)
 and the [concepts](https://anilatambharii.github.io/keelgate/concepts/). The full documentation is
 at **<https://anilatambharii.github.io/keelgate/>**, and the

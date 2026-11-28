@@ -13,7 +13,16 @@ from __future__ import annotations
 import threading
 from typing import TYPE_CHECKING, Any
 
-import regopy
+try:
+    import regopy
+except OSError as exc:
+    if "libatomic" not in str(exc):
+        raise
+    raise ImportError(
+        "keelgate.policy could not load the native library of its Rego engine (regopy) because "
+        "the system library libatomic is missing. Slim Linux images leave it out. On Debian or "
+        "Ubuntu, install it with: apt-get update && apt-get install -y libatomic1"
+    ) from exc
 
 from keelgate.policy._engine import (
     decision_from_result,

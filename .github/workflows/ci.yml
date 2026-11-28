@@ -152,6 +152,22 @@ jobs:
           print("wheel ok:", decision.effect.value)
           PY
 
+      # The runner has system libraries that slim images leave out, so the step above cannot see
+      # this: without libatomic the import must say what to install, and with it must work.
+      - name: The wheel works on a slim Python image
+        run: |
+          docker run --rm -i -v "$GITHUB_WORKSPACE/dist:/dist:ro" python:3.12-slim sh -eu <<'SH'
+          pip install -q --root-user-action=ignore /dist/*.whl
+          if python -c "from keelgate.policy import RegoEngine; RegoEngine()" 2>/tmp/err; then
+            echo "the image now has libatomic: the install note may be out of date"
+          else
+            grep -q "apt-get install -y libatomic1" /tmp/err || { cat /tmp/err; exit 1; }
+            apt-get update -qq
+            apt-get install -qq -y --no-install-recommends libatomic1
+          fi
+          keelgate quickstart
+          SH
+
       - uses: actions/upload-artifact@v7
         with:
           name: dist

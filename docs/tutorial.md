@@ -19,6 +19,9 @@ keelgate quickstart          # optional: 20 seconds to see the gate in action
 Python 3.11 or 3.12. The core needs nothing else; framework adapters are extras
 (`keelgate[langgraph]`, `keelgate[mcp]`, ...).
 
+On a slim Linux image such as `python:3.12-slim`, the policy engine also needs the system library
+`libatomic`: `apt-get update && apt-get install -y --no-install-recommends libatomic1`.
+
 ## 2. Declare what the agent may do
 
 ```python
