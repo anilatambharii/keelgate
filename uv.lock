@@ -1452,6 +1452,7 @@ dev = [
     { name = "psycopg", extra = ["binary"] },
     { name = "pytest" },
     { name = "pytest-cov" },
+    { name = "pyyaml" },
     { name = "ruff" },
     { name = "temporalio" },
 ]
@@ -1511,6 +1512,7 @@ dev = [
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3" },
     { name = "pytest", specifier = ">=9.1" },
     { name = "pytest-cov", specifier = ">=7.1" },
+    { name = "pyyaml", specifier = ">=6" },
     { name = "ruff", specifier = ">=0.16" },
     { name = "temporalio", specifier = ">=1.34" },
 ]

@@ -8,6 +8,7 @@ built on top of the open-source harness.
 
 | Path | Status | Contents |
 |---|---|---|
+| `../deploy/` | built (K6) | Images, Helm chart and AWS Terraform for a private deployment (Apache-2.0 files; the images they build are proprietary) |
 | `control_plane/` | built (K5) | FastAPI + Postgres (row-level security): orgs, users, API keys, OIDC SSO, usage metering and quotas, hosted audit log and approvals inbox, policy registry with test-before-deploy, audit export, retention, Stripe (test mode) |
 | `dashboard/` | built (K5) | Next.js + TypeScript + Tailwind: onboarding, API keys, usage and billing, trace explorer, approvals inbox, policy editor with simulation, audit export |
 

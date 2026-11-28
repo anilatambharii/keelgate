@@ -1,0 +1,102 @@
+# Read deploy/README.md first. This chart assumes a PRIVATE deployment: the control plane has known
+# gaps (ADR-0006) that must be closed before anyone outside your organisation can reach it.
+
+images:
+  controlPlane:
+    repository: ""        # required: your PRIVATE registry
+    tag: ""               # required unless digest is set
+    digest: ""            # sha256:...; preferred over tag
+  dashboard:
+    repository: ""
+    tag: ""
+    digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Secrets are never chart values. Create these first (see deploy/README.md).
+secrets:
+  # Keys: database-url (the kg_app role), secret-key (32+ characters), and, when stripe.enabled,
+  # stripe-api-key (sk_test_... only) and stripe-webhook-secret.
+  app: keelgate-cloud-app
+  # Key: owner-database-url (the kg_owner role). Only the migration job can read it.
+  migrate: keelgate-cloud-migrate
+
+database:
+  # Optional ConfigMap with key ca.pem, mounted at /etc/keelgate/db-ca/ca.pem. Reference it from
+  # both database URLs: ?sslmode=verify-full&sslrootcert=/etc/keelgate/db-ca/ca.pem
+  caConfigMap: ""
+
+config:
+  # The URLs browsers and agents use.
+  publicUrl: ""           # required: the control plane, e.g. https://cp.internal.example.com
+  dashboardUrl: ""        # required: the dashboard
+  sessionTtlHours: 12
+  signupPerMinute: 5
+  loginPerMinute: 30
+  # Addresses of reverse proxies whose X-Forwarded-For the control plane should believe, comma
+  # separated. Empty means none. "*" is refused.
+  forwardedAllowIps: ""
+
+# Stripe TEST MODE ONLY. There is no value that enables live mode: the server refuses any key that
+# does not start with sk_test_, and this chart never sets the override.
+stripe:
+  enabled: false
+
+controlPlane:
+  # There is no replica count. Rate limits and the per-org policy-evaluation cap live in process
+  # memory, so a second replica would multiply them (ADR-0006).
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  # Scratch space for audit exports and policy compilation.
+  tmpSizeLimit: 1Gi
+
+dashboard:
+  replicas: 2
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: 500m, memory: 512Mi}
+
+migrations:
+  enabled: true
+
+jobs:
+  retention:
+    enabled: true
+    schedule: "17 3 * * *"
+  # Runs only when stripe.enabled.
+  usageReport:
+    enabled: true
+    schedule: "7 * * * *"
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  dashboardHost: ""
+  # Leave empty to keep the control plane reachable only inside the cluster.
+  apiHost: ""
+  tlsSecretName: ""
+  # The chart refuses an "internet-facing" annotation unless this is true. It cannot detect every
+  # way an ingress controller can be made public: check yours.
+  allowPublic: false
+
+networkPolicy:
+  enabled: true
+  # Required when enabled: the subnets Postgres listens in, e.g. ["10.0.32.0/20"].
+  databaseCidrs: []
+  databasePort: 5432
+  # Extra sources (NetworkPolicyPeer objects) allowed to reach the control plane, besides the
+  # dashboard: your agents, and the ingress when ingress.apiHost is set.
+  controlPlaneIngressFrom: []
+  # Sources allowed to reach the dashboard. Empty allows any source.
+  dashboardIngressFrom: []
+  # Outbound HTTPS (Stripe, OIDC issuers) goes anywhere except these ranges. This is the backstop
+  # for the DNS-rebinding gap in the SSO fetch, and it blocks the cloud metadata service.
+  httpsExceptCidrs:
+    - 10.0.0.0/8
+    - 100.64.0.0/10
+    - 127.0.0.0/8
+    - 169.254.0.0/16
+    - 172.16.0.0/12
+    - 192.168.0.0/16

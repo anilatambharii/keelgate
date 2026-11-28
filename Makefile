@@ -17,7 +17,7 @@ endif
 
 .PHONY: help setup setup-all lock fmt lint format-check types test check \
         up down restart logs health hooks secrets-baseline docs docs-build \
-        build clean quickstart research-loop test-live eval
+        build clean quickstart research-loop test-live eval deploy-check
 
 help: ## Show this help
 	@awk 'BEGIN{FS=":.*?## "} /^[a-zA-Z_-]+:.*?## /{printf "  \033[36m%-16s\033[0m %s\n",$$1,$$2}' $(MAKEFILE_LIST)
@@ -53,6 +53,18 @@ test: ## Run the test suite with coverage
 
 check: lint format-check types test ## Lint, format-check, type-check and test
 	@echo "make check: PASS"
+
+# --------------------------------------------------------------- deployment
+HELM_CHART := deploy/helm/keelgate-cloud
+TF_DIR     := deploy/terraform/aws
+
+deploy-check: ## Check the Helm chart and Terraform (needs helm and terraform; no cloud credentials)
+	helm lint --strict $(HELM_CHART) -f $(HELM_CHART)/ci/test-values.yaml
+	KEELGATE_REQUIRE_HELM=1 $(UV) run pytest tests/test_deploy.py --no-cov -p no:cacheprovider
+	terraform -chdir=$(TF_DIR) fmt -check -recursive
+	terraform -chdir=$(TF_DIR) init -backend=false -input=false -lockfile=readonly
+	terraform -chdir=$(TF_DIR) validate
+	terraform -chdir=$(TF_DIR) test
 
 # ------------------------------------------------------------- policy packs
 policy-lint: ## opa check --strict and opa fmt over the Rego packs

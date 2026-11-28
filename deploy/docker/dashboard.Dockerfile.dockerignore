@@ -1,0 +1,9 @@
+# Relative to the build context, ee/dashboard.
+node_modules
+.next
+tests
+coverage
+**/.env
+**/.env.*
+**/*.pem
+**/*.key

@@ -1,0 +1,93 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- if not .Values.networkPolicy.databaseCidrs }}
+{{- fail "networkPolicy.databaseCidrs is required while networkPolicy.enabled" }}
+{{- end }}
+{{- $name := include "kg.fullname" . }}
+{{- $dns := dict "ports" (list (dict "protocol" "UDP" "port" 53) (dict "protocol" "TCP" "port" 53)) }}
+# Everything in this release: no traffic in or out unless a policy below allows it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-default-deny
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Chart.Name }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-control-plane
+spec:
+  podSelector:
+    matchLabels: {{- include "kg.selector" (dict "root" . "component" "control-plane") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{protocol: TCP, port: 8000}]
+      from:
+        - podSelector:
+            matchLabels: {{- include "kg.selector" (dict "root" . "component" "dashboard") | nindent 14 }}
+        {{- with .Values.networkPolicy.controlPlaneIngressFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+  egress:
+    - {{- toYaml $dns | nindent 6 }}
+    - ports: [{protocol: TCP, port: {{ .Values.networkPolicy.databasePort }}}]
+      to:
+        {{- range .Values.networkPolicy.databaseCidrs }}
+        - ipBlock: {cidr: {{ . | quote }}}
+        {{- end }}
+    - ports: [{protocol: TCP, port: 443}]
+      to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: {{- toYaml .Values.networkPolicy.httpsExceptCidrs | nindent 14 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-dashboard
+spec:
+  podSelector:
+    matchLabels: {{- include "kg.selector" (dict "root" . "component" "dashboard") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{protocol: TCP, port: 3000}]
+      {{- with .Values.networkPolicy.dashboardIngressFrom }}
+      from: {{- toYaml . | nindent 8 }}
+      {{- end }}
+  egress:
+    - {{- toYaml $dns | nindent 6 }}
+    - ports: [{protocol: TCP, port: 8000}]
+      to:
+        - podSelector:
+            matchLabels: {{- include "kg.selector" (dict "root" . "component" "control-plane") | nindent 14 }}
+# The migration and the scheduled jobs reach the database. Usage reporting also reaches Stripe.
+{{- range $component := list "migrate" "retention" "usage-report" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-{{ $component }}
+spec:
+  podSelector:
+    matchLabels: {{- include "kg.selector" (dict "root" $ "component" $component) | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  egress:
+    - {{- toYaml $dns | nindent 6 }}
+    - ports: [{protocol: TCP, port: {{ $.Values.networkPolicy.databasePort }}}]
+      to:
+        {{- range $.Values.networkPolicy.databaseCidrs }}
+        - ipBlock: {cidr: {{ . | quote }}}
+        {{- end }}
+    {{- if eq $component "usage-report" }}
+    - ports: [{protocol: TCP, port: 443}]
+      to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: {{- toYaml $.Values.networkPolicy.httpsExceptCidrs | nindent 14 }}
+    {{- end }}
+{{- end }}
+{{- end }}

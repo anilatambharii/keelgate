@@ -1,0 +1,42 @@
+{{- $jobs := list }}
+{{- if .Values.jobs.retention.enabled }}
+{{- $jobs = append $jobs (dict "name" "retention" "command" "sweep-retention" "schedule" .Values.jobs.retention.schedule) }}
+{{- end }}
+{{- if and .Values.stripe.enabled .Values.jobs.usageReport.enabled }}
+{{- $jobs = append $jobs (dict "name" "usage-report" "command" "report-usage" "schedule" .Values.jobs.usageReport.schedule) }}
+{{- end }}
+{{- range $job := $jobs }}
+{{- $ctx := dict "root" $ "component" $job.name }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "kg.fullname" $ }}-{{ $job.name }}
+  labels: {{- include "kg.labels" $ctx | nindent 4 }}
+spec:
+  schedule: {{ $job.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels: {{- include "kg.labels" $ctx | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          {{- include "kg.podDefaults" (dict "root" $ "uid" 10001) | nindent 10 }}
+          containers:
+            - name: {{ $job.name }}
+              image: {{ include "kg.image" (dict "name" "controlPlane" "image" $.Values.images.controlPlane) | quote }}
+              imagePullPolicy: {{ $.Values.images.pullPolicy }}
+              args: [{{ $job.command | quote }}]
+              {{- include "kg.containerSecurity" $ | nindent 14 }}
+              env:
+                {{- include "kg.controlPlaneEnv" $ | nindent 16 }}
+              resources: {{- toYaml $.Values.controlPlane.resources | nindent 16 }}
+              {{- include "kg.cpMounts" $ | nindent 14 }}
+          {{- include "kg.cpVolumes" $ | nindent 10 }}
+{{- end }}

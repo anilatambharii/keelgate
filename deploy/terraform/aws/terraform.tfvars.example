@@ -1,0 +1,10 @@
+# Copy to terraform.tfvars (gitignored). None of these are secrets.
+region             = "us-east-1"
+environment        = "staging"
+availability_zones = ["us-east-1a", "us-east-1b"]
+
+# The Kubernetes API is private unless you list the ranges that may reach it.
+cluster_public_access_cidrs = []
+
+# Without at least one entry here, nobody can administer the cluster.
+cluster_admin_principal_arns = ["arn:aws:iam::111111111111:role/YourAdminRole"]

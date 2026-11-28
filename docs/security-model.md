@@ -136,6 +136,21 @@ Observability code sees everything, so it is a leak surface of its own. These ro
 | E3 | A hostile outcome-metric plugin | Plugins load defensively and report only error types; they still run in-process with full authority | `test_a_broken_plugin_is_reported_without_stopping_the_others` | Install only plugins you trust |
 | E4 | A restricted-symbol list bypassed with a look-alike character | The tool validates tickers as ASCII at the schema level; use an allowlist | `test_removing_the_policy_gate_makes_policy_dependent_attacks_succeed` (TI-06 runs in every red-team pass) | An exact-match denylist alone is bypassable: a production tool must validate its own inputs |
 
+## K6: deployment
+
+These cover the files in `deploy/` (ADR-0007). The Terraform has only been tested against a mocked
+provider, so rows that depend on AWS behaviour are unproven until a real deployment is checked.
+
+| # | Threat | Control | Evidence | Residual risk |
+|---|---|---|---|---|
+| D1 | A deployment turns on live Stripe or plain-HTTP OIDC | No chart value sets either switch and there is no free-form environment; the server refuses non-test keys | `test_no_deployment_file_weakens_a_safety_switch`, `test_unsafe_values_are_refused` | Someone who can edit cluster objects can set anything |
+| D2 | Scaling out multiplies in-memory limits | No replica setting; `Recreate` | `test_one_control_plane_replica_even_during_a_rollout` | `kubectl scale` bypasses the chart |
+| D3 | A compromised server rewrites the schema or its row-level security | The owner credential reaches only the migration job; the app role is unprivileged | `test_secrets_are_referenced_never_rendered`, `bootstrap-roles.sql` self-check | A user who can read namespace secrets has both |
+| D4 | The SSO fetch reaches internal hosts or the metadata service (DNS rebinding) | Egress excludes private and link-local ranges; IMDSv2 hop limit 1 | `test_the_default_is_private_and_denies_by_default`, Terraform mock test | Needs a network plugin that enforces policies; not observed on a real cluster. Port 443 to the database subnets is excluded, but the database port is open |
+| D5 | Secrets leak through values, state or image layers | Existing secrets only; empty Secrets Manager entries; RDS-managed admin password; allowlisted build context | `test_secrets_are_referenced_never_rendered` | Kubernetes secrets are copied by hand; state still describes the deployment |
+| D6 | An unfinished control plane is exposed to the internet | No ingress by default; private Kubernetes API; `internet-facing` refused | `test_unsafe_values_are_refused`, Terraform mock test | `allowPublic`, other ingress controllers and `kubectl` can all expose it |
+| D7 | A tampered base image, action or tool | Digest-pinned base images; commit-pinned actions and a checksummed tool in the deploy workflow | `test_dockerfiles_pin_bases_and_drop_root` | Pins must be bumped by hand; older workflows still use tags |
+
 ## What prompt injection can still do
 
 Keelgate does not stop a model being talked into *proposing* something. It makes
@@ -195,6 +210,9 @@ These are known and accepted, and listed so nobody assumes otherwise. G12 onward
 | G21 | Replay does not re-ask a model or re-evaluate policy | It cannot say whether a new model or today's policy would decide differently | Use the evals; a policy-replay mode |
 | G22 | The red-team suite is 36 hand-written cases | It proves those attacks are blocked, not that no attack works | A fuzzing or generative layer |
 | G23 | Live evals, Phoenix export and OTLP/gRPC have not been exercised | The nightly workflow and Phoenix path are written but unrun; gRPC is not supported | Run the nightly workflow with keys; verify Phoenix |
+| G24 | The AWS Terraform has never been planned or applied against an account | Errors that only AWS can report are unknown; no restore has been tested | Owner runs a reviewed plan in a scratch account |
+| G25 | The dashboard does not forward the caller's address | Everyone signing in through one dashboard pod shares its rate limit, so one user can lock others out | Forward a trusted client address |
+| G26 | The control plane is a single replica | Upgrades and node failures are outages; agents fail closed meanwhile | Shared limiter, then replicas |
 
 ## Secrets
 

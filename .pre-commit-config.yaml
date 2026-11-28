@@ -16,8 +16,9 @@ repos:
         args: [--fix=lf]
       - id: check-yaml
         # mkdocs.yml carries a `!!python/name:` tag that the strict loader
-        # cannot parse; it is validated by `make docs-build` instead.
-        exclude: ^mkdocs\.yml$
+        # cannot parse; it is validated by `make docs-build` instead. Helm
+        # templates are not YAML until rendered; the deploy checks validate them.
+        exclude: ^(mkdocs\.yml|deploy/helm/[^/]+/templates/.*)$
       - id: check-toml
       - id: check-json
       - id: check-merge-conflict

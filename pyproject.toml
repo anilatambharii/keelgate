@@ -119,6 +119,7 @@ dev = [
     "keelgate-example-metrics",   # a sample external OutcomeMetric, found via its entry point
     "httpx2>=1",                 # what starlette's TestClient now expects
     "psycopg[binary]>=3.3",      # Postgres audit backend tests
+    "pyyaml>=6",                 # reads rendered manifests in tests/test_deploy.py
 ]
 docs = [
     "mkdocs-material>=9.7",

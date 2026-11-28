@@ -1,0 +1,12 @@
+Keelgate Cloud {{ .Chart.AppVersion }} is installed as {{ .Release.Name }}.
+
+This is a PRIVATE deployment. The gaps in ADR-0006 are still open (no e-mail verification, no
+policy sandbox, unproven SSO domains, no storage quotas): do not expose it to untrusted users.
+
+Reach the dashboard without an ingress:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "kg.fullname" . }}-dashboard 3000:3000
+{{- if not .Values.networkPolicy.enabled }}
+
+WARNING: network policies are disabled. Outbound traffic is unrestricted, including to the cloud
+metadata service.
+{{- end }}
