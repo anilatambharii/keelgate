@@ -25,10 +25,14 @@ RUN uv sync --frozen --no-dev --no-editable
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 LABEL org.opencontainers.image.title="keelgate-cloud-control-plane" \
       org.opencontainers.image.licenses="LicenseRef-Keelgate-EE"
-# regopy, the in-process policy engine, loads a native library that needs libatomic.
+# upgrade: security fixes Debian has released since the pinned base image was built.
+# libatomic1: regopy, the in-process policy engine, loads a native library that needs it.
+# pip: the app runs from /opt/venv and installs nothing at run time.
 RUN apt-get update \
+ && apt-get upgrade --yes \
  && apt-get install --yes --no-install-recommends libatomic1 \
- && rm -rf /var/lib/apt/lists/*
+ && rm -rf /var/lib/apt/lists/* \
+ && python -m pip uninstall --yes pip
 RUN groupadd --system --gid 10001 keelgate \
  && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin keelgate
 COPY --from=build /opt/venv /opt/venv

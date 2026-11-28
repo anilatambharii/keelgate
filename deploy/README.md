@@ -138,3 +138,9 @@ The dashboard's session cookie is `Secure`, so serve it over HTTPS (or use
 `make deploy-check` runs the chart and Terraform checks (needs `helm` and `terraform`; no AWS
 credentials). The *Deploy checks* workflow also builds both images and signs up through them, once
 under Compose and once installed with the chart in a throwaway `kind` cluster.
+
+It then scans both images for known vulnerabilities, on every pull request and weekly. All findings
+are listed in the job summary. The check fails on a high or critical finding that has a fixed
+version; a finding with no fix is listed and does not fail it, so read the list before deploying.
+The Dockerfiles install Debian's security updates over the pinned base image, so two builds of the
+same commit can contain different package versions.
