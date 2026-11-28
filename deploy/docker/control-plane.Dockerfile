@@ -25,6 +25,10 @@ RUN uv sync --frozen --no-dev --no-editable
 FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 LABEL org.opencontainers.image.title="keelgate-cloud-control-plane" \
       org.opencontainers.image.licenses="LicenseRef-Keelgate-EE"
+# regopy, the in-process policy engine, loads a native library that needs libatomic.
+RUN apt-get update \
+ && apt-get install --yes --no-install-recommends libatomic1 \
+ && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 keelgate \
  && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin keelgate
 COPY --from=build /opt/venv /opt/venv
@@ -39,6 +43,8 @@ ENV PATH=/opt/venv/bin:$PATH \
 # Not the source directory: the server reads a .env from the working directory if one exists.
 WORKDIR /
 USER 10001:10001
+# Fail the build, not the deployment, if a native library or packaged file is missing.
+RUN ["python", "-c", "import keelgate_cloud.app; from keelgate.policy import RegoEngine; RegoEngine()"]
 EXPOSE 8000
 ENTRYPOINT ["python", "-m", "keelgate_cloud"]
 CMD ["serve"]
