@@ -7,8 +7,10 @@ The consumer tests next door may not.
 from __future__ import annotations
 
 import importlib
+import json
 import pkgutil
 import re
+import tomllib
 
 import pytest
 
@@ -134,6 +136,24 @@ def test_the_api_contract_document_matches_the_code() -> None:
     """
     committed = (ROOT_DIR / "docs" / "api-contract.md").read_text(encoding="utf-8")
     assert committed.replace("\r\n", "\n") == apidoc.render()
+
+
+def test_a_release_does_not_change_the_api_contract(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A release pull request only bumps versions, so the bump must not make the file stale."""
+    before = apidoc.render()
+    monkeypatch.setattr(keelgate, "__version__", "999.0.0")
+    assert apidoc.render() == before
+
+
+def test_a_release_updates_every_lockfile_that_records_the_version() -> None:
+    config = json.loads((ROOT_DIR / "release-please-config.json").read_text(encoding="utf-8"))
+    bumped = {entry["path"] for entry in config["packages"]["."]["extra-files"]}
+    project = tomllib.loads((ROOT_DIR / "pyproject.toml").read_text(encoding="utf-8"))
+    for lockfile in ("uv.lock", "ee/control_plane/uv.lock"):
+        lock = tomllib.loads((ROOT_DIR / lockfile).read_text(encoding="utf-8"))
+        recorded = [p["version"] for p in lock["package"] if p["name"] == "keelgate"]
+        assert recorded == [project["project"]["version"]], lockfile
+        assert lockfile in bumped, lockfile
 
 
 def test_the_version_is_a_plain_semantic_version() -> None:
