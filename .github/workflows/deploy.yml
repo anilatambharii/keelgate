@@ -8,6 +8,9 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # New vulnerabilities are published while the code stands still, so scan weekly too.
+  schedule:
+    - cron: "23 6 * * 1"
 
 concurrency:
   group: deploy-${{ github.ref }}
@@ -169,3 +172,33 @@ jobs:
           kubectl get pods,jobs,networkpolicy -o wide
           kubectl describe pods
           for pod in $(kubectl get pods -o name); do echo "== $pod"; kubectl logs "$pod" --tail=100 || true; done
+
+      # Known vulnerabilities in the two images: the base operating system and the installed
+      # packages. Every finding goes in the job summary. The check fails on a high or critical
+      # finding that has a fixed version, because that is one an update here can remove.
+      - name: Install the image scanner
+        env:
+          GRYPE_VERSION: "0.122.1"
+          GRYPE_SHA256: f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538  # pragma: allowlist secret
+        run: |
+          curl -fsSLo grype.tar.gz \
+            "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
+          echo "$GRYPE_SHA256  grype.tar.gz" | sha256sum -c -
+          tar -xzf grype.tar.gz grype
+          ./grype db update
+
+      - name: Scan the images for known vulnerabilities
+        run: |
+          failed=0
+          for name in control-plane dashboard; do
+            image="docker:keelgate-cloud/$name:dev"
+            {
+              echo "### $name: all known vulnerabilities"
+              echo '```text'
+              ./grype "$image" --quiet --output table
+              echo '```'
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "== $name: high and critical findings that have a fix fail this step"
+            ./grype "$image" --only-fixed --fail-on high --output table || failed=1
+          done
+          exit "$failed"
