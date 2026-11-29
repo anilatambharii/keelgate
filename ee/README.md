@@ -9,13 +9,34 @@ built on top of the open-source harness.
 | Path | Status | Contents |
 |---|---|---|
 | `../deploy/` | built (K6) | Images, Helm chart and AWS Terraform for a private deployment (Apache-2.0 files; the images they build are proprietary) |
+| `demo_runner/` | built | Runs the fixed demo agent for the dashboard's Demo page, on a developer's machine only |
 | `control_plane/` | built (K5) | FastAPI + Postgres (row-level security): orgs, users, API keys, OIDC SSO, usage metering and quotas, hosted audit log and approvals inbox, policy registry with test-before-deploy, audit export, retention, Stripe (test mode) |
 | `dashboard/` | built (K5) | Next.js + TypeScript + Tailwind: onboarding, API keys, usage and billing, trace explorer, approvals inbox, policy editor with simulation, audit export |
 
 Architecture and its trade-offs: [ADR-0006](../docs/adr/0006-control-plane-architecture.md). The
 protocol agents speak to it is open: [`docs/cloud-protocol.md`](../docs/cloud-protocol.md).
 
-## Run it locally
+## Try it with one click
+
+You need Docker, running, and `uv`. From the repository root:
+
+```bash
+uv run python deploy/docker/cloud/local.py up      # add --api-port 8001 if port 8000 is taken
+```
+
+1. Open <http://localhost:3000> and sign up.
+2. On **Team**, set your own **Approval clearance** to `EXPLICIT_SIGNOFF`. Nobody has it by
+   default, not even the owner, and the demo's large trade needs it.
+3. On **Demo**, click **Run demo**. There is no key to copy.
+4. When the agent waits, follow the link to **Approvals**, then approve or reject.
+5. Return to **Demo** for the result, and look at **Audit**.
+
+The agent is a script, and its trades are paper trades. `local.py down` stops the stack and keeps
+the data. The first run writes local secrets to `~/keelgate-local.env`: keep that file as long as
+you keep the data. The Demo page exists only in this local stack
+([ADR-0008](../docs/adr/0008-local-demo-runner.md)).
+
+## Run it for development
 
 ```bash
 docker compose -f docker-compose.dev.yml --profile cloud up -d postgres stripe-mock
@@ -32,7 +53,8 @@ Then sign up in the dashboard, create an API key, and run the agent:
 python examples/cloud_governed_agent.py --url http://localhost:8000 --api-key kg_live_...
 ```
 
-It parks a large paper trade in the hosted inbox; approve it in the dashboard. Stripe runs in
+It parks a large paper trade in the hosted inbox. Before you can approve it, set your own approval
+clearance to `EXPLICIT_SIGNOFF` on the **Team** page (only an owner can). Stripe runs in
 **test mode only**: the server refuses a non-test key.
 
 ## Tests

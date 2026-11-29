@@ -131,6 +131,7 @@ nav:
       - "ADR-0005 Telemetry, replay and evals": adr/0005-telemetry-replay-and-evals.md
       - "ADR-0006 Hosted control plane": adr/0006-control-plane-architecture.md
       - "ADR-0007 Deployment": adr/0007-deployment.md
+      - "ADR-0008 Local demo runner": adr/0008-local-demo-runner.md
 
 watch:
   - docs

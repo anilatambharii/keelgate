@@ -10,6 +10,7 @@ import type {
   AuditPage,
   BillingInfo,
   CreatedApiKey,
+  DemoStatus,
   InvoicePreview,
   Me,
   OrgSettings,
@@ -211,6 +212,10 @@ const enc = encodeURIComponent;
 export const api = {
   me: () => request<Me>("GET", "/api/me"),
   logout: () => authRequest("/auth/logout", {}),
+
+  // the local demo (only where the demo runner is enabled)
+  demoStatus: () => request<DemoStatus>("GET", "/demo"),
+  startDemo: () => request<DemoStatus>("POST", "/demo", { body: {} }),
 
   // keys
   listKeys: () => request<{ items: ApiKey[] }>("GET", "/api/keys"),

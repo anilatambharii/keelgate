@@ -11,10 +11,13 @@ interface NavItem {
   href: string;
   label: string;
   adminOnly?: boolean;
+  /** Shown only to the owner, and only where the local demo runner is enabled. */
+  demo?: boolean;
 }
 
 export const NAV: NavItem[] = [
   { href: "/", label: "Overview" },
+  { href: "/demo", label: "Demo", demo: true },
   { href: "/approvals", label: "Approvals" },
   { href: "/traces", label: "Traces" },
   { href: "/policies", label: "Policies" },
@@ -25,15 +28,25 @@ export const NAV: NavItem[] = [
   { href: "/settings", label: "Settings" },
 ];
 
-export function navFor(role: string): NavItem[] {
-  return NAV.filter((n) => !n.adminOnly || isAdmin(role));
+export function navFor(role: string, demoEnabled = false): NavItem[] {
+  return NAV.filter(
+    (n) => (!n.adminOnly || isAdmin(role)) && (!n.demo || (demoEnabled && role === "owner")),
+  );
 }
 
 function active(pathname: string, href: string): boolean {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
 }
 
-export function Shell({ me, children }: { me: Me; children: ReactNode }) {
+export function Shell({
+  me,
+  demoEnabled = false,
+  children,
+}: {
+  me: Me;
+  demoEnabled?: boolean;
+  children: ReactNode;
+}) {
   const pathname = usePathname();
   const [busy, setBusy] = useState(false);
 
@@ -59,7 +72,7 @@ export function Shell({ me, children }: { me: Me; children: ReactNode }) {
             </p>
           </div>
           <nav aria-label="Main" className="flex gap-1 overflow-x-auto px-2 pb-2 md:block md:space-y-0.5 md:overflow-visible">
-            {navFor(me.user.role).map((n) => (
+            {navFor(me.user.role, demoEnabled).map((n) => (
               <Link
                 key={n.href}
                 href={n.href}

@@ -10,3 +10,15 @@ export function controlPlanePublicUrl(): string {
     "",
   );
 }
+
+export interface DemoRunnerConfig {
+  url: string;
+  token: string;
+}
+
+/** The local demo runner (ADR-0008), or `null`. Off unless both variables are set properly. */
+export function demoRunner(): DemoRunnerConfig | null {
+  const url = (process.env.KEELGATE_DEMO_RUNNER_URL || "").replace(/\/+$/, "");
+  const token = process.env.KEELGATE_DEMO_TOKEN || "";
+  return url && token.length >= 32 ? { url, token } : null;
+}

@@ -10,7 +10,7 @@ import json
 from datetime import timedelta
 from typing import TYPE_CHECKING, Annotated, Any, Final
 
-from fastapi import APIRouter, Header, Query
+from fastapi import APIRouter, Header, Query, Request
 from keelgate.approvals import (
     ApprovalError,
     ApprovalNotAuthorisedError,
@@ -24,7 +24,7 @@ from keelgate.audit import AuditError, AuditLog, EventType
 from pydantic import BaseModel, ConfigDict, Field
 
 from keelgate_cloud import metering
-from keelgate_cloud.api.deps import Agent, State, ensure_tenant
+from keelgate_cloud.api.deps import Agent, State, bearer_token, ensure_tenant
 from keelgate_cloud.api.idempotency import claim, complete, fingerprint, release
 from keelgate_cloud.api.routing import effective_tier
 from keelgate_cloud.errors import (
@@ -70,6 +70,19 @@ def whoami(principal: Agent, state: State) -> dict[str, Any]:
     """Which tenant and plan this API key belongs to (so a client need not be told its tenant)."""
     plan = state.plan_of(principal.org_id)
     return {"tenant_id": principal.org_id, "key_id": principal.api_key_id, "plan": plan.id}
+
+
+@router.post("/keys/self/revoke")
+def revoke_own_key(request: Request, state: State) -> dict[str, bool]:
+    """Revoke the key that makes this request, for a short-lived key that has finished its job.
+
+    It can only take access away, and only from the caller's own key. It skips the plan, billing
+    and rate-limit checks on purpose: giving up a credential must never be refused.
+    """
+    principal = state.identity.authenticate_api_key(bearer_token(request))
+    assert principal.api_key_id is not None  # noqa: S101 - set for every API-key principal
+    state.identity.revoke_api_key(principal.org_id, principal.api_key_id)
+    return {"revoked": True}
 
 
 # ------------------------------------------------------------------------------------- audit

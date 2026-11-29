@@ -6,6 +6,7 @@ The static checks always run. The chart checks need a ``helm`` binary (on PATH, 
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import shutil
@@ -30,7 +31,7 @@ def _text_files(directory: Path) -> list[Path]:
     return [
         p
         for p in directory.rglob("*")
-        if p.is_file() and ".terraform" not in p.parts and p.suffix != ".md"
+        if p.is_file() and not {".terraform", "__pycache__"} & set(p.parts) and p.suffix != ".md"
     ]
 
 
@@ -67,6 +68,54 @@ def test_compose_has_no_default_secrets_and_stays_on_localhost() -> None:
     for service in yaml.safe_load(text)["services"].values():
         for port in service.get("ports", []):
             assert str(port).startswith("127.0.0.1:"), f"{port} is not bound to localhost"
+
+
+def test_the_demo_runner_is_in_no_deployment() -> None:
+    """ADR-0008: it runs an agent on request, so it exists only in the local overlay."""
+    deployed = [DEPLOY / "docker" / "compose.cloud.yml", *_text_files(CHART)]
+    deployed += _text_files(DEPLOY / "terraform")
+    for path in deployed:
+        text = path.read_text(encoding="utf-8").lower()
+        for marker in ("demo-runner", "demo_runner", "keelgate_demo"):
+            assert marker not in text, f"{path.relative_to(ROOT)} mentions {marker}"
+
+
+def test_the_demo_runner_is_unreachable_from_outside_and_needs_a_token() -> None:
+    overlay = yaml.safe_load((DEPLOY / "docker" / "compose.demo.yml").read_text(encoding="utf-8"))
+    runner = overlay["services"]["demo-runner"]
+    assert "ports" not in runner and "network_mode" not in runner
+    assert runner["read_only"] is True and runner["cap_drop"] == ["ALL"]
+    for service in ("demo-runner", "dashboard"):
+        token = overlay["services"][service]["environment"]["KEELGATE_DEMO_TOKEN"]
+        assert token.startswith("${KEELGATE_DEMO_TOKEN:?"), "the token must have no default"
+
+
+def _local_script() -> Any:
+    spec = importlib.util.spec_from_file_location(
+        "keelgate_local_stack", DEPLOY / "docker" / "cloud" / "local.py"
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_local_script_never_replaces_an_existing_secret(tmp_path: Path) -> None:
+    local = _local_script()
+    env_file = tmp_path / "local.env"
+    # As Windows PowerShell may write it, from an earlier set-up that had no demo token.
+    old = "keep-me"
+    env_file.write_bytes(f"﻿KG_APP_PASSWORD={old}\r\nCUSTOM=1\r\n".encode())
+    first = local.prepare_env(env_file, api_port=8001)
+    assert first["KG_APP_PASSWORD"] == old and first["CUSTOM"] == "1"
+    assert all(len(first[n]) == 64 for n in local.SECRET_NAMES if n != "KG_APP_PASSWORD")
+    assert local.prepare_env(env_file) == first, "a second run changes nothing"
+
+
+@pytest.mark.parametrize("action", ["up", "down"])
+def test_the_local_script_cannot_delete_data(action: str, tmp_path: Path) -> None:
+    command = _local_script().compose_command("docker", tmp_path / "e", action)
+    assert not {"-v", "--volumes", "rm"} & set(command)
 
 
 def test_terraform_tests_cannot_reach_aws() -> None:

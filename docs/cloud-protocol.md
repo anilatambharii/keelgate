@@ -18,6 +18,8 @@ the stored response.
 
 `GET /v1/whoami` returns `{tenant_id, key_id, plan}` for the calling key, so a client does not need to be told its tenant.
 
+`POST /v1/keys/self/revoke` revokes the calling key and returns `{revoked: true}`. A short-lived agent uses it to give up its key when it finishes. It can only remove access, and only from the key making the request. `keelgate.cloud` does not need it, so a server may leave it out.
+
 ## Audit
 
 | Call | Meaning |
