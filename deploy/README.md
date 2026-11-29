@@ -22,6 +22,11 @@ The open-source harness needs none of this: `pip install keelgate`.
 
 ## Try the images locally
 
+The short way, with the one-click Demo page, is in [ee/README.md](../ee/README.md):
+`uv run python deploy/docker/cloud/local.py up`. It adds `docker/compose.demo.yml`, which is for
+a developer's machine only: the chart and Terraform deploy no demo runner. By hand, without the
+demo:
+
 ```bash
 export POSTGRES_ADMIN_PASSWORD=$(openssl rand -hex 24) KG_OWNER_PASSWORD=$(openssl rand -hex 24)
 export KG_APP_PASSWORD=$(openssl rand -hex 24) KEELGATE_CP_SECRET_KEY=$(openssl rand -hex 32)
@@ -30,7 +35,8 @@ bash deploy/docker/cloud/smoke.sh http://localhost:3000
 docker compose -f deploy/docker/compose.cloud.yml down -v
 ```
 
-Use hex passwords: they go into connection URLs unescaped.
+Use hex passwords: they go into connection URLs unescaped. If port 8000 is taken, also set
+`KEELGATE_LOCAL_API_PORT`.
 
 ## AWS
 
@@ -137,9 +143,10 @@ The dashboard's session cookie is `Secure`, so serve it over HTTPS (or use
 
 `make deploy-check` runs the chart and Terraform checks (needs `helm` and `terraform`; no AWS
 credentials). The *Deploy checks* workflow also builds both images and signs up through them, once
-under Compose and once installed with the chart in a throwaway `kind` cluster.
+under Compose and once installed with the chart in a throwaway `kind` cluster. Under Compose it
+also runs the one-click demo from start to finish.
 
-It then scans both images for known vulnerabilities, on every pull request and weekly. All findings
+It then scans the control plane, dashboard and demo runner images for known vulnerabilities, on every pull request and weekly. All findings
 are listed in the job summary. The check fails on a high or critical finding that has a fixed
 version; a finding with no fix is listed and does not fail it, so read the list before deploying.
 The Dockerfiles install Debian's security updates over the pinned base image, so two builds of the

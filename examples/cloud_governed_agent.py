@@ -3,6 +3,9 @@
     python examples/cloud_governed_agent.py --url http://localhost:8000 --api-key kg_live_...
     python examples/cloud_governed_agent.py ... --policy-pack finance_basic   # registry pack
 
+The $30,000 trade needs EXPLICIT_SIGNOFF. Nobody has that clearance by default, not even the
+owner: grant it on the dashboard's Team page before approving.
+
 Everything the agent does goes through the same gateway as the quickstart. What changes is where
 the records live: audit events are chained and stored by the control plane, an action that needs a
 person waits in the hosted approvals inbox, and (with ``--policy-pack``) the policy is the version
@@ -18,6 +21,7 @@ import argparse
 import asyncio
 import sys
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -85,14 +89,18 @@ def trade_paper_execute(args: TradeIn) -> TradeOut:
     return TradeOut(order_id=f"paper-{len(BLOTTER)}", status="filled")
 
 
-def show(label: str, outcome: ToolOutcome) -> None:
-    detail = ""
+# Receives one dict per thing that happens, for a program that shows the run (the local Cloud demo
+# page). It never carries the API key or a sign-off code.
+Reporter = Callable[[dict[str, Any]], None]
+
+
+def describe(outcome: ToolOutcome) -> str:
     if outcome.error is not None:
         reasons = outcome.error.details.get("reasons")
-        detail = outcome.error.code.value + (f" - {'; '.join(reasons)}" if reasons else "")
-    elif outcome.approval_id:
-        detail = f"needs {outcome.approval_tier.value if outcome.approval_tier else '?'}"
-    print(f"  {label:<44} -> {outcome.status.value:<18} {detail}")
+        return outcome.error.code.value + (f" - {'; '.join(reasons)}" if reasons else "")
+    if outcome.approval_id:
+        return f"needs {outcome.approval_tier.value if outcome.approval_tier else '?'}"
+    return ""
 
 
 def wait_for_decision(
@@ -115,8 +123,19 @@ async def run_agent(
     policy_pack: str | None = None,
     wait_s: float = 300.0,
     announce: Any = print,
+    report: Reporter | None = None,
 ) -> int:
     """Run the demo against a control plane. Returns a process exit code."""
+
+    def emit(event: dict[str, Any]) -> None:
+        if report is not None:
+            report(event)
+
+    def show(label: str, outcome: ToolOutcome) -> None:
+        detail = describe(outcome)
+        announce(f"  {label:<44} -> {outcome.status.value:<18} {detail}")
+        emit({"type": "action", "label": label, "status": outcome.status.value, "detail": detail})
+
     client = CloudClient(url, api_key)
     tenant = client.whoami()["tenant_id"]
     engine: PolicyEngine = (
@@ -180,10 +199,12 @@ async def run_agent(
     request = approvals.get(tenant, parked.approval_id)
     announce(f"\n  waiting for a person to decide request {request.request_id}")
     announce(f"  tier {request.tier.value}; sign-off code {request.signoff_code}")
+    emit({"type": "waiting", "request_id": request.request_id, "tier": request.tier.value})
     decision = await asyncio.to_thread(
         wait_for_decision, approvals, tenant, request.request_id, wait_s
     )
     announce(f"  decision: {decision}")
+    emit({"type": "decision", "decision": decision})
     if decision != ApprovalStatus.APPROVED.value:
         return 2
     before = len(BLOTTER)
@@ -196,6 +217,7 @@ async def run_agent(
     records = list(audit.records(tenant))
     head = audit.head(tenant)
     result = verify_chain(records, tenant_id=tenant, expected_head=head)
+    emit({"type": "audit", "ok": result.ok, "records": result.records_checked})
     announce(
         f"\n  audit chain: {'OK' if result.ok else 'FAILED'} - {result.records_checked} records"
     )

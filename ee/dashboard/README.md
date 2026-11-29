@@ -24,6 +24,7 @@ origin: the SSO round trip and Stripe return URLs redirect there.
 | `CONTROL_PLANE_URL` | server only | Control plane the BFF and server components call. Default `http://localhost:8000`. |
 | `NEXT_PUBLIC_CONTROL_PLANE_PUBLIC_URL` | browser | URL shown in the agent snippet and used by "Sign in with SSO" (`/api/sso/login`). Inlined at build time. |
 | `NEXT_PUBLIC_STRIPE_TEST_MODE` | browser | `false` hides the "Test mode" badge on the invoice preview. The API does not report `livemode`, so this is a deploy-time switch (default: badge shown). |
+| `KEELGATE_DEMO_RUNNER_URL`, `KEELGATE_DEMO_TOKEN` | server only | Turn on the owner-only Demo page, for a local stack only (ADR-0008). Off unless both are set and the token has 32 or more characters. |
 | `COOKIE_SECURE` | server | `true`/`false` overrides the default (Secure in production builds). |
 
 ## Scripts

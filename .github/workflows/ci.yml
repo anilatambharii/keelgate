@@ -303,7 +303,7 @@ jobs:
         run: |
           uv run ruff check src tests
           uv run ruff format --check src tests
-          uv run mypy src
+          uv run mypy src ../demo_runner/demo_runner.py
 
       - name: Start Postgres and stripe-mock
         working-directory: .

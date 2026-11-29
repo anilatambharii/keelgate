@@ -325,3 +325,34 @@ export interface SsoConfig {
   updated_at?: string;
   redirect_uri?: string;
 }
+
+/** One thing that happened in a run of the local demo. */
+export interface DemoEvent {
+  type: "action" | "waiting" | "decision" | "audit";
+  label?: string;
+  status?: string;
+  detail?: string;
+  request_id?: string;
+  tier?: string;
+  decision?: string;
+  ok?: boolean;
+  records?: number;
+}
+
+export interface DemoRun {
+  run_id: string;
+  key_id: string;
+  state: "running" | "finished";
+  outcome: "completed" | "rejected" | "not_decided" | "expired" | "failed" | null;
+  error: string | null;
+  events: DemoEvent[];
+  key_revoked: boolean;
+  started_at: string;
+}
+
+export interface DemoStatus {
+  run: DemoRun | null;
+  /** The runner takes one run at a time, whichever organisation started it. */
+  busy: boolean;
+  approval_tier: string;
+}

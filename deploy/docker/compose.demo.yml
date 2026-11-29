@@ -1,0 +1,34 @@
+# Adds the one-click Demo page to the LOCAL stack (ADR-0008). Never part of a deployment.
+#   docker compose -f deploy/docker/compose.cloud.yml -f deploy/docker/compose.demo.yml \
+#     up -d --build --wait control-plane dashboard
+# or, with the secrets handled for you: uv run python deploy/docker/cloud/local.py up
+
+services:
+  demo-runner:
+    image: keelgate-cloud/demo-runner:dev
+    build:
+      context: ../..
+      dockerfile: deploy/docker/demo-runner.Dockerfile
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      KEELGATE_DEMO_TOKEN: ${KEELGATE_DEMO_TOKEN:?set KEELGATE_DEMO_TOKEN}
+      KEELGATE_DEMO_CONTROL_PLANE_URL: http://control-plane:8000
+      KEELGATE_DEMO_WAIT_SECONDS: ${KEELGATE_DEMO_WAIT_SECONDS:-600}
+    # No ports: only the other containers of this stack can reach it.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8100/healthz', timeout=2)"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+    depends_on:
+      control-plane: {condition: service_healthy}
+
+  dashboard:
+    environment:
+      KEELGATE_DEMO_RUNNER_URL: http://demo-runner:8100
+      KEELGATE_DEMO_TOKEN: ${KEELGATE_DEMO_TOKEN:?set KEELGATE_DEMO_TOKEN}
+    depends_on:
+      demo-runner: {condition: service_healthy}

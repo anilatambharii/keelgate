@@ -56,10 +56,10 @@ services:
     environment:
       KEELGATE_CP_DATABASE_URL: postgresql://kg_app:${KG_APP_PASSWORD:?}@postgres:5432/keelgate_cloud  # pragma: allowlist secret
       KEELGATE_CP_SECRET_KEY: ${KEELGATE_CP_SECRET_KEY:?set KEELGATE_CP_SECRET_KEY}
-      KEELGATE_CP_PUBLIC_URL: http://localhost:8000
+      KEELGATE_CP_PUBLIC_URL: http://localhost:${KEELGATE_LOCAL_API_PORT:-8000}
       KEELGATE_CP_DASHBOARD_URL: http://localhost:3000
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${KEELGATE_LOCAL_API_PORT:-8000}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
       interval: 3s
