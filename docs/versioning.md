@@ -108,7 +108,7 @@ To find deprecations in your own code, run your tests with
 
 ## Supported Python versions
 
-Python 3.11 and 3.12 are tested in CI. A version is dropped only in a minor release, announced one
+Python 3.11, 3.12 and 3.13 are tested in CI. A version is dropped only in a minor release, announced one
 release ahead.
 
 ## Optional dependencies
