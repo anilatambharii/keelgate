@@ -155,10 +155,14 @@ class SqliteIdempotencyStore:
 
     def __init__(self, path: str | Path = ":memory:") -> None:
         self._conn = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
-        if str(path) != ":memory:":
-            self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute("PRAGMA synchronous=FULL")
-        self._conn.executescript(_SQLITE_SCHEMA)
+        try:
+            if str(path) != ":memory:":
+                self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("PRAGMA synchronous=FULL")
+            self._conn.executescript(_SQLITE_SCHEMA)
+        except BaseException:
+            self._conn.close()
+            raise
         self._lock = threading.RLock()
 
     def _entry(self, tenant_id: str, tool: str, key: str) -> _Entry | None:
