@@ -11,7 +11,7 @@ from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace import SpanProcessor, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-from opentelemetry.trace import SpanKind, StatusCode
+from opentelemetry.trace import Link, SpanKind, Status, StatusCode
 
 from keelgate import telemetry as tel
 from keelgate.llm import (
@@ -110,6 +110,58 @@ def test_content_capture_is_opt_in_and_goes_through_redaction() -> None:
     assert "secret plan" in str(dict(span.events[0].attributes))
     redacted = tel.redact_span(span, tel.Redactor())
     assert "bob@example.com" not in str([dict(e.attributes) for e in redacted.events])
+
+
+def finished_span(
+    *, description: str | None = None, link_attributes: dict[str, Any] | None = None
+) -> Any:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    tracer = provider.get_tracer("test")
+    with tracer.start_as_current_span("other") as other:
+        context = other.get_span_context()
+    links = [Link(context, link_attributes)] if link_attributes is not None else None
+    with tracer.start_as_current_span("work", links=links) as span:
+        if description is not None:
+            span.set_status(Status(StatusCode.ERROR, description))
+    return next(s for s in exporter.get_finished_spans() if s.name == "work")
+
+
+def test_redaction_covers_the_status_description() -> None:
+    span = finished_span(
+        description="upstream said: key sk-abcdefghijklmnop1234 for bob@example.com"
+    )
+    assert "bob@example.com" in str(span.status.description)  # the original span is untouched
+    redacted = tel.redact_span(span, tel.Redactor())
+    assert redacted.status.status_code is StatusCode.ERROR
+    assert "bob@example.com" not in str(redacted.status.description)
+    assert "sk-abcdefghijklmnop1234" not in str(redacted.status.description)
+    assert redacted.status.description is not None
+    assert "[REDACTED]" in redacted.status.description
+
+
+def test_a_status_without_a_description_is_unchanged() -> None:
+    redacted = tel.redact_span(finished_span(), tel.Redactor())
+    assert redacted.status.status_code is StatusCode.UNSET
+    assert redacted.status.description is None
+
+
+def test_redaction_covers_link_attributes() -> None:
+    span = finished_span(
+        link_attributes={"reason": "from bob@example.com", "count": 3, "drop.me": "x"}
+    )
+    redacted = tel.redact_span(span, tel.Redactor(drop_keys=frozenset({"drop.me"})))
+    [link] = redacted.links
+    assert link.context == span.links[0].context  # the reference itself is kept
+    assert dict(link.attributes or {}) == {"reason": "from [REDACTED]", "count": 3}
+    assert "bob@example.com" in str(dict(span.links[0].attributes or {}))
+
+
+def test_a_link_without_attributes_is_kept() -> None:
+    span = finished_span(link_attributes={})
+    [link] = tel.redact_span(span, tel.Redactor()).links
+    assert not link.attributes and link.context == span.links[0].context
 
 
 def test_an_unpriced_model_is_marked_cost_unknown_not_zero(rig: Rig) -> None:
