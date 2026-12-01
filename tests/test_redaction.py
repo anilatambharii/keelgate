@@ -29,7 +29,7 @@ FRAGMENTS = [
     "a", "Z", "1", " ", "-", ".", "@", "_", "+", "%", "/", "=", "~", "\n", "é", '"',
     "com", "c", "co", ".c", ".com", "a@b.co", "@x.org", "a" * 8, "a" * 16, "1" * 12,
     "eyJ", "-eyJ", "eyJaaaaaaaa", ".aaaaaaaa", "aaaaaaa", "sk-", "-sk-", "Bearer ", "bearer",
-    "AKIA", "GB82", "4111 1111 1111 1111", "123-45-6789",
+    "AKIA", "GB82", "4111 1111 1111 1111", "123-45-6789", "AIza", "-AIza", "hf_", "x" * 34,
 ]  # fmt: skip
 
 texts = st.lists(st.sampled_from(FRAGMENTS), max_size=30).map("".join)
@@ -76,6 +76,62 @@ def test_custom_patterns_still_run() -> None:
     assert tel.Redactor(patterns=patterns).text("a@b.com TCK-42") == "[REDACTED] [REDACTED]"
 
 
+# ------------------------------------------------------------------ Google and Hugging Face keys
+
+# Made up from repeated letters: they have the shape of a key and are not one.
+GOOGLE = "AIza" + "x" * 35
+HUGGING_FACE = "hf_" + "x" * 34
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        pytest.param(GOOGLE, id="google"),
+        pytest.param("AIza" + "aB3_-" * 7, id="google-with-dashes-and-underscores"),
+        pytest.param("AIza" + "x" * 34 + "-", id="google-ending-in-a-dash"),
+        pytest.param(HUGGING_FACE, id="hugging-face"),
+        pytest.param("hf_" + "aB3dE6gH9k" * 3 + "Zq7w", id="hugging-face-mixed"),
+    ],
+)
+@pytest.mark.parametrize("around", ["{}", "key={} used", '{{"token": "{}"}}', "({}).", "x\n{}\n"])
+def test_google_and_hugging_face_keys_are_redacted(secret: str, around: str) -> None:
+    assert tel.Redactor().text(around.format(secret)) == around.format("[REDACTED]")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Google API keys start with AIza.",
+        "AIza" + "x" * 34,  # one character short
+        "AIZA" + "x" * 35,  # the prefix is case-sensitive
+        "xAIza" + "x" * 35,  # inside a longer word
+        "hf_hub_download(repo_id, filename)",
+        "set hf_cache_directory_for_downloaded_models = None",
+        "hf_" + "x" * 33,  # one character short
+        "HF_" + "x" * 34,
+        "shf_" + "x" * 34,  # inside a longer word
+        "the hf_ prefix, and huggingface.co/models",
+    ],
+)
+def test_text_that_only_resembles_a_key_is_left_alone(text: str) -> None:
+    assert tel.Redactor().text(text) == text
+
+
+@pytest.mark.parametrize(
+    "secret",
+    [
+        # Something already redacted whole must stay whole when it happens to contain a new
+        # key's shape: the new patterns must not cut it up first.
+        pytest.param(f"eyJ{'a' * 20}.{'b' * 20}-{GOOGLE}.{'c' * 20}", id="jwt-around-google"),
+        pytest.param(f"Bearer {'a' * 20}.{HUGGING_FACE}.{'b' * 20}", id="bearer-around-hf"),
+        pytest.param(f"sk-{'a' * 20}-{GOOGLE}", id="sk-key-around-google"),
+        pytest.param(f"{GOOGLE}@example.com", id="email-around-google"),
+    ],
+)
+def test_a_new_pattern_never_splits_a_secret_that_was_already_redacted(secret: str) -> None:
+    assert tel.Redactor().text(f"before {secret} after") == "before [REDACTED] after"
+
+
 # ------------------------------------------------------------------ very long secrets
 
 LONG = 60_000
@@ -100,6 +156,9 @@ def body(length: int, alphabet: str = "aB3dE6gH9") -> str:
         pytest.param(f"sk-{'a-sk-' * 8_000}{body(20)}", id="api-key-many-inner-starts"),
         pytest.param(f"Bearer {body(LONG, 'aB3._~+/=-x')}", id="bearer-long-token"),
         pytest.param(f"Bearer{' ' * LONG}{body(40)}", id="bearer-long-gap"),
+        pytest.param(f"AIza{body(LONG, 'aB3_-dE6')}", id="google-key"),
+        pytest.param(f"AIza{'a-AIza' * 8_000}{body(40)}", id="google-many-inner-starts"),
+        pytest.param(f"hf_{body(LONG)}", id="hugging-face-token"),
     ],
 )
 def test_a_very_long_secret_is_redacted_whole(secret: str) -> None:
@@ -135,6 +194,11 @@ HOSTILE = {
     "phone-like": lambda n: "+1 (" * (n // 4),
     "iban-like": lambda n: "AB12" * (n // 4),
     "aws-like": lambda n: "AKIA" * (n // 4),
+    "google-prefixes": lambda n: "AIza-" * (n // 5),
+    "google-too-short": lambda n: ("-AIza" + "a" * 30 + " ") * (n // 36),
+    "hf-prefixes": lambda n: "hf_" * (n // 3),
+    "hf-dashed": lambda n: "-hf_" * (n // 4),
+    "hf-too-short": lambda n: ("hf_" + "a" * 33 + " ") * (n // 37),
 }
 SIZES = (50_000, 400_000)
 LIMIT_S = 4.0  # generous: a loaded CI runner with coverage tracing must pass

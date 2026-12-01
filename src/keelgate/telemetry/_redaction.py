@@ -45,7 +45,9 @@ _CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 _JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")
 
-# (name, pattern). Order matters little; every pattern is applied.
+# (name, pattern). Every pattern is applied, in order, to the output of the one before. A new
+# pattern goes last: run earlier, it could cut up a longer secret that a later one would have
+# redacted whole. Repeats have a lower bound only, so that a longer key leaves no tail.
 DEFAULT_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
     ("email", _EMAIL),
     ("ssn", re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")),
@@ -58,6 +60,10 @@ DEFAULT_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
     ("aws_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("jwt", _JWT),
     ("bearer", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{16,}")),
+    # No closing \b: a key may end in "-". These start with a fixed prefix, and a long run
+    # either matches whole or is nearly over, so ``sub`` stays linear on them.
+    ("google_api_key", re.compile(r"\bAIza[A-Za-z0-9_-]{35,}")),
+    ("hugging_face_token", re.compile(r"\bhf_[A-Za-z0-9]{34,}")),
 )
 
 # ``sub`` tries a pattern at every position. An email or a JWT starts with a run of unlimited
