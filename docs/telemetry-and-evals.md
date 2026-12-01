@@ -34,8 +34,8 @@ the same way; only Jaeger is verified.
 tool output, prompts, responses or exception messages. `capture_content=True` (or
 `OTEL_GENAI_CAPTURE_MESSAGE_CONTENT=true`) adds prompts and responses as span events; leave it off
 in production, and use `redact=True` if you turn it on. Redaction is pattern-based (emails, card
-numbers that pass Luhn, SSNs, phones, IBANs, API keys, JWTs, bearer tokens) and misses names and
-free-text addresses.
+numbers that pass Luhn, SSNs, phones, IBANs, `sk-`, `pk-`, `rk-`, AWS, Google and Hugging Face
+keys, JWTs, bearer tokens) and misses names, free-text addresses and key formats it does not know.
 
 ## Replay a run
 
