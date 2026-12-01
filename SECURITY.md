@@ -34,11 +34,12 @@ We will credit you in the advisory unless you ask us not to.
 
 | Version | Supported |
 |---|---|
-| `0.1.x` (pre-release) | Yes — current development line |
-| `< 0.1` | No |
+| `0.3.x` | Yes — current development line |
+| `< 0.3` | No |
 
 Keelgate is pre-1.0. Until 1.0, fixes land on the development line rather than
-as backports.
+as backports. Fixes ship as patch releases (for example `0.3.3`), so a
+requirement such as `keelgate>=0.3.2,<0.4` receives them.
 
 ## In scope
 
@@ -55,6 +56,10 @@ corrupts the record of what happened:
 - **Audit tampering** — mutating or reordering chained records while `verify_chain()` still passes.
 - **Approval forgery** — satisfying a `REQUIRE_APPROVAL` gate without a genuine human decision.
 - **Secret exposure** — credentials in logs, spans, audit records or error paths.
+- **Denial of service by untrusted input** — text or requests an attacker can
+  supply that make Keelgate use time or memory far out of proportion to their
+  size (for example quadratic-time pattern matching). Plain volume, such as
+  sending many requests, is not in scope.
 
 ## Out of scope
 
