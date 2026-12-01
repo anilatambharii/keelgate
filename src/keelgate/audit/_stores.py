@@ -104,10 +104,14 @@ class SqliteAuditStore:
         self._lock = threading.RLock()
         # isolation_level=None: we manage transactions explicitly.
         self._conn = sqlite3.connect(self._path, check_same_thread=False, isolation_level=None)
-        if self._path != ":memory:":
-            self._conn.execute("PRAGMA journal_mode=WAL")
-        self._conn.execute("PRAGMA synchronous=FULL")
-        self._conn.executescript(_SQLITE_SCHEMA)
+        try:
+            if self._path != ":memory:":
+                self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("PRAGMA synchronous=FULL")
+            self._conn.executescript(_SQLITE_SCHEMA)
+        except BaseException:
+            self._conn.close()
+            raise
 
     def append(self, tenant_id: str, build: BuildRecord) -> AuditRecord:
         with self._lock:
