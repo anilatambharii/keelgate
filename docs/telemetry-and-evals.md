@@ -37,6 +37,16 @@ in production, and use `redact=True` if you turn it on. Redaction is pattern-bas
 numbers that pass Luhn, SSNs, phones, IBANs, `sk-`, `pk-`, `rk-`, AWS, Google and Hugging Face
 keys, JWTs, bearer tokens) and misses names, free-text addresses and key formats it does not know.
 
+**Your own patterns.** `Redactor(patterns=...)` takes `(name, compiled_regex)` pairs. The default
+patterns are searched in about linear time; yours run with plain `re.sub`, which tries every start
+position, so a pattern with a repeat that can match the same text in several ways (a nested or
+overlapping `+`/`*`) can take quadratic or worse time on long input. Redaction runs on the thread
+that ends a span and holds the interpreter lock, so a slow pattern stalls the whole process. Keep
+patterns anchored on a fixed prefix (`\bsk_live_[A-Za-z0-9]{24,}`), prefer possessive quantifiers
+(`++`, Python 3.11+), do not cap the length of a secret (a capped pattern leaves the rest of a longer
+one in the clear), and time a candidate on a few hundred thousand characters of near-matching text
+before you ship it.
+
 ## Replay a run
 
 ```bash
