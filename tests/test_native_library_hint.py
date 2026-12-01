@@ -18,6 +18,9 @@ if TYPE_CHECKING:
 def _import_policy_with_broken_regopy(tmp_path: Path, error: str) -> str:
     (tmp_path / "regopy.py").write_text(f"raise OSError({error!r})\n", encoding="utf-8")
     env = dict(os.environ)
+    # Python 3.13 colours a traceback when FORCE_COLOR is set (CI sets it); the test reads plain text
+    env.pop("FORCE_COLOR", None)
+    env["NO_COLOR"] = "1"
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(tmp_path), env.get("PYTHONPATH")]))
     result = subprocess.run(
         [sys.executable, "-c", "import keelgate.policy"],
