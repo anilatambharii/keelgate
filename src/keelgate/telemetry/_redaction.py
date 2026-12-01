@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final
 
 from opentelemetry.sdk.trace import Event, ReadableSpan, SpanProcessor
+from opentelemetry.trace import Link, Status
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
@@ -164,7 +165,8 @@ class Redactor:
 
 
 def redact_span(span: ReadableSpan, redactor: Redactor) -> ReadableSpan:
-    """A copy of a finished span with attribute values, event attributes and the name redacted."""
+    """A copy of a finished span with its name, attributes, event and link attributes and status
+    description redacted. Span and link contexts, timestamps and the status code are kept."""
     events = tuple(
         Event(
             name=redactor.text(e.name),
@@ -173,6 +175,10 @@ def redact_span(span: ReadableSpan, redactor: Redactor) -> ReadableSpan:
         )
         for e in span.events
     )
+    links = tuple(Link(link.context, redactor.attributes(link.attributes)) for link in span.links)
+    status = span.status
+    if status.description:
+        status = Status(status.status_code, redactor.text(status.description))
     return ReadableSpan(
         name=redactor.text(span.name),
         context=span.context,
@@ -180,9 +186,9 @@ def redact_span(span: ReadableSpan, redactor: Redactor) -> ReadableSpan:
         resource=span.resource,
         attributes=redactor.attributes(span.attributes),
         events=events,
-        links=span.links,
+        links=links,
         kind=span.kind,
-        status=span.status,
+        status=status,
         start_time=span.start_time,
         end_time=span.end_time,
         instrumentation_scope=span.instrumentation_scope,

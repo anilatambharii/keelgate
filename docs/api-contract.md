@@ -844,7 +844,7 @@ OpenTelemetry tracing, cost tracking and PII redaction for Keelgate.
 | `bind_run` | function | stable | Attribute spans, metrics and costs created inside the block to this run. |
 | `current_run` | function | stable | The ``RunContext`` bound by the surrounding loop, or None outside a run. |
 | `instrument` | function | stable | Configure tracing and make it the active telemetry for Keelgate. |
-| `redact_span` | function | provisional | A copy of a finished span with attribute values, event attributes and the name redacted. |
+| `redact_span` | function | provisional | A copy of a finished span with its name, attributes, event and link attributes and status description redacted. |
 | `run_span` | function | provisional | The root span for one loop run, bound so everything inside is attributed to the run. |
 | `set_attributes` | function | stable | Set several span attributes at once, dropping ``None`` values and truncating long strings. |
 | `span` | function | stable | A span that is current inside the block, attributed to the bound run. |
