@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+import weakref
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from keelgate.loop._state import LoopState
@@ -113,6 +114,8 @@ class SqliteCheckpointStore:
         except BaseException:
             self._conn.close()
             raise
+        # a store dropped without close() still releases its connection
+        weakref.finalize(self, self._conn.close)
         self._lock = threading.RLock()
 
     def save(self, state: LoopState) -> None:

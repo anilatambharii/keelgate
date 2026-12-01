@@ -20,6 +20,7 @@ import hmac
 import sqlite3
 import threading
 import uuid
+import weakref
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Final, Protocol
@@ -185,6 +186,8 @@ class SqliteApprovalStore:
         except BaseException:
             self._conn.close()
             raise
+        # a store dropped without close() still releases its connection
+        weakref.finalize(self, self._conn.close)
 
     def insert(self, request: ApprovalRequest) -> None:
         with self._lock:

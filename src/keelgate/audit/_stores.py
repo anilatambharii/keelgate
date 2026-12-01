@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+import weakref
 from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -112,6 +113,8 @@ class SqliteAuditStore:
         except BaseException:
             self._conn.close()
             raise
+        # a store dropped without close() still releases its connection
+        weakref.finalize(self, self._conn.close)
 
     def append(self, tenant_id: str, build: BuildRecord) -> AuditRecord:
         with self._lock:

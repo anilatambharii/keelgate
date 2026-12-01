@@ -14,6 +14,7 @@ from __future__ import annotations
 import math
 import sqlite3
 import threading
+import weakref
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -48,6 +49,8 @@ class SqliteBudgetLedger:
 
     def __init__(self, path: str | Path = ":memory:") -> None:
         self._conn = _connect(path)
+        # a store dropped without close() still releases its connection
+        weakref.finalize(self, self._conn.close)
         self._lock = threading.RLock()
 
     def try_reserve(self, grant_id: str, amount: float, limit: float) -> bool:
@@ -100,6 +103,8 @@ class SqliteRevocationList:
 
     def __init__(self, path: str | Path = ":memory:") -> None:
         self._conn = _connect(path)
+        # a store dropped without close() still releases its connection
+        weakref.finalize(self, self._conn.close)
         self._lock = threading.RLock()
 
     def revoke(self, grant_id: str) -> None:

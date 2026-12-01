@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+import weakref
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -177,6 +178,8 @@ class SqliteMemoryBackend:
         except BaseException:
             self._conn.close()
             raise
+        # a store dropped without close() still releases its connection
+        weakref.finalize(self, self._conn.close)
         self._lock = threading.RLock()
 
     def append(self, record: MemoryRecord, embedding: Sequence[float] | None) -> None:
