@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+import weakref
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any, Protocol
@@ -163,6 +164,8 @@ class SqliteIdempotencyStore:
         except BaseException:
             self._conn.close()
             raise
+        # a store dropped without close() still releases its connection
+        weakref.finalize(self, self._conn.close)
         self._lock = threading.RLock()
 
     def _entry(self, tenant_id: str, tool: str, key: str) -> _Entry | None:

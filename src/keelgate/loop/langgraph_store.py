@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import sqlite3
 import threading
+import weakref
 from typing import TYPE_CHECKING, Any
 
 from langgraph.checkpoint.base import empty_checkpoint
@@ -75,7 +76,9 @@ class LangGraphCheckpointStore:
     def sqlite(cls, path: str | Path = ":memory:") -> LangGraphCheckpointStore:
         conn = sqlite3.connect(str(path), check_same_thread=False)
         lock = None if str(path) == ":memory:" else _file_lock(f"{path}.lock")
-        return cls(SqliteSaver(conn), process_lock=lock)
+        store = cls(SqliteSaver(conn), process_lock=lock)
+        weakref.finalize(store, conn.close)  # dropped without a close(): still release it
+        return store
 
     @staticmethod
     def _config(tenant_id: str, run_id: str) -> Any:
